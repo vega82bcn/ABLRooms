@@ -1,0 +1,7 @@
+src/*.cs linguist-detectable=false
+*.bat linguist-detectable=false
+*.p linguist-language=OpenEdge-ABL
+*.i linguist-language=OpenEdge-ABL
+*.cls linguist-language=OpenEdge-ABL
+*.w linguist-language=OpenEdge-ABL
+*.dll binary

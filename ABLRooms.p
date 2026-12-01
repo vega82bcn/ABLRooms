@@ -3,7 +3,10 @@
     Purpose     : Backrooms-style first-person explorer.
                   Game logic (level generation, movement, collisions,
                   exit detection, HUD) is ABL.
-                  Rendering is done by the .NET assembly ABLRooms.dll (bin/). 
+                  Rendering is done by the .NET assembly ABLRooms.dll (bin/).
+                  Sprites are ASCII pixel art and textures are painted
+                  procedurally, both here, and sent to the engine at
+                  startup (LoadArt).
     Author(s)   : Carlos Vega
     Created     : 01/12/2026
     Notes       : W/S or Up/Down = move, A/D = strafe, Left/Right = turn,
@@ -28,6 +31,17 @@ BLOCK-LEVEL ON ERROR UNDO, THROW.
 &SCOPED-DEFINE K-M     77
 &SCOPED-DEFINE K-S     83
 &SCOPED-DEFINE K-W     87
+
+/* Pixel art: size (symbols per side), sprite kinds, texture slots */
+&SCOPED-DEFINE ART-SIZE    64
+&SCOPED-DEFINE SPR-ENTITY  0
+&SCOPED-DEFINE TEX-WALL    0
+&SCOPED-DEFINE TEX-PILLAR  1
+&SCOPED-DEFINE TEX-EXIT    2
+&SCOPED-DEFINE TEX-FLOOR   3
+&SCOPED-DEFINE TEX-CEILING 4
+&SCOPED-DEFINE TEX-LIGHT   5
+&SCOPED-DEFINE TEX-PIXELS  4096  /* ART-SIZE * ART-SIZE */
 
 DEFINE VARIABLE oForm        AS ABLRooms.GameForm          NO-UNDO.
 DEFINE VARIABLE oTimer       AS System.Windows.Forms.Timer NO-UNDO.
@@ -242,7 +256,7 @@ PROCEDURE UpdateEntities:
         ttEnt.dPhase = ttEnt.dPhase + dSpd * 5.
         IF dDist < 0.45 THEN plCaught = TRUE.
 
-        oForm:AddSprite(ttEnt.dX, ttEnt.dY, 0, INTEGER(TRUNCATE(ttEnt.dPhase, 0)) MOD 2).
+        oForm:AddSprite(ttEnt.dX, ttEnt.dY, {&SPR-ENTITY}, INTEGER(TRUNCATE(ttEnt.dPhase, 0)) MOD 2).
     END.
 END PROCEDURE.
 
@@ -362,6 +376,470 @@ PROCEDURE OnTick:
     oForm:RenderFrame(dPosX, dPosY, dAngle, dBob).
 END PROCEDURE.
 
+/* ----------------------------- art ------------------------------ */
+/* Sprites are ASCII pixel art: one symbol per pixel,
+   {&ART-SIZE} x {&ART-SIZE}, row by row. Symbols map to colours in DefinePalette;
+   "." (or any symbol not in the palette) is transparent. */
+
+/* Symbol, RGB, noise (random +/- per pixel), glow (ignores fog) */
+PROCEDURE DefinePalette:
+    oForm:SetPaletteColor("#",  13,  19,  12,  3, FALSE). /* entity body */
+    oForm:SetPaletteColor("o", 156, 255, 110,  0, TRUE ). /* entity eyes (emissive) */
+END PROCEDURE.
+
+PROCEDURE LoadArt:
+    RUN DefinePalette.
+    RUN LoadEntityFrame0.
+    RUN LoadEntityFrame1.
+    RUN LoadTextures.
+END PROCEDURE.
+
+/* Entity, frame 0: legs together, arms level */
+PROCEDURE LoadEntityFrame0:
+    DEFINE VARIABLE cPix AS CHARACTER NO-UNDO.
+
+    cPix = cPix + "................................................................".
+    cPix = cPix + "................................................................".
+    cPix = cPix + "................................................................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "..........................##oo####oo##..........................".
+    cPix = cPix + "..........................##oo####oo##..........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + "........................################........................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................####.######..######.####....................".
+    cPix = cPix + "....................####.######..######.####....................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+    cPix = cPix + ".........................######..######.........................".
+
+    oForm:LoadSprite({&SPR-ENTITY}, 0, {&ART-SIZE}, {&ART-SIZE}, cPix).
+END PROCEDURE.
+
+/* Entity, frame 1: mid-stride, arms swinging */
+PROCEDURE LoadEntityFrame1:
+    DEFINE VARIABLE cPix AS CHARACTER NO-UNDO.
+
+    cPix = cPix + "................................................................".
+    cPix = cPix + "................................................................".
+    cPix = cPix + "................................................................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "..........................##oo####oo##..........................".
+    cPix = cPix + "..........................##oo####oo##..........................".
+    cPix = cPix + "..........................############..........................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + "...........................##########...........................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + ".............................######.............................".
+    cPix = cPix + ".............................######.....####....................".
+    cPix = cPix + "........................####################....................".
+    cPix = cPix + "........................####################....................".
+    cPix = cPix + "........................####################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................########################....................".
+    cPix = cPix + "....................#########......######.......................".
+    cPix = cPix + "....................#########......######.......................".
+    cPix = cPix + "....................#########......######.......................".
+    cPix = cPix + "....................#########......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + ".......................######......######.......................".
+    cPix = cPix + "...................................######.......................".
+
+    oForm:LoadSprite({&SPR-ENTITY}, 1, {&ART-SIZE}, {&ART-SIZE}, cPix).
+END PROCEDURE.
+
+/* --------------------------- textures --------------------------- */
+/* Procedural textures, painted fresh on every run: noise, damp stains
+   and carpet blots change each time. A texture is {&ART-SIZE} x {&ART-SIZE}
+   RGB integers (R * 65536 + G * 256 + B), row by row, sent to the engine
+   with SendTexture. */
+
+/* Work buffer shared by the Paint* procedures. It is a module variable, not
+   a parameter: copying a {&TEX-PIXELS}-entry extent (to a RUN or to a .NET
+   int[]) overflows the default -s stack. */
+DEFINE VARIABLE iTex AS INTEGER NO-UNDO EXTENT {&TEX-PIXELS}.
+
+/* Packs a colour, clamping each channel to 0..255 */
+FUNCTION Rgb RETURNS INTEGER (piR AS INTEGER, piG AS INTEGER, piB AS INTEGER):
+    ASSIGN
+        piR = MAXIMUM(0, MINIMUM(255, piR))
+        piG = MAXIMUM(0, MINIMUM(255, piG))
+        piB = MAXIMUM(0, MINIMUM(255, piB)).
+    RETURN piR * 65536 + piG * 256 + piB.
+END FUNCTION.
+
+FUNCTION RedOf RETURNS INTEGER (piC AS INTEGER):
+    RETURN INTEGER(TRUNCATE(piC / 65536, 0)) MOD 256.
+END FUNCTION.
+
+FUNCTION GreenOf RETURNS INTEGER (piC AS INTEGER):
+    RETURN INTEGER(TRUNCATE(piC / 256, 0)) MOD 256.
+END FUNCTION.
+
+FUNCTION BlueOf RETURNS INTEGER (piC AS INTEGER):
+    RETURN piC MOD 256.
+END FUNCTION.
+
+/* Integer division truncating toward zero, like C# */
+FUNCTION IDiv RETURNS INTEGER (piA AS INTEGER, piB AS INTEGER):
+    RETURN INTEGER(TRUNCATE(piA / piB, 0)).
+END FUNCTION.
+
+/* Random offset in -piAmp..+piAmp */
+FUNCTION TexNoise RETURNS INTEGER (piAmp AS INTEGER):
+    RETURN RANDOM(0, 2 * piAmp) - piAmp.
+END FUNCTION.
+
+/* 1-based index of pixel (x, y) in a texture extent */
+FUNCTION TexIndex RETURNS INTEGER (piX AS INTEGER, piY AS INTEGER):
+    RETURN piY * {&ART-SIZE} + piX + 1.
+END FUNCTION.
+
+/* Yellow-green wallpaper: vertical stripes, staggered diamonds and a
+   baseboard; pillars are plain. Both get damp stains. */
+PROCEDURE PaintWall:
+    DEFINE INPUT  PARAMETER plPillar AS LOGICAL NO-UNDO.
+
+    DEFINE VARIABLE iX     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iY     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iR     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iG     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iB     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iSx    AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iDy    AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iCx    AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iNoise AS INTEGER NO-UNDO.
+
+    DO iY = 0 TO {&ART-SIZE} - 1:
+        DO iX = 0 TO {&ART-SIZE} - 1:
+            IF plPillar THEN
+                ASSIGN iR = 88  iG = 122  iB = 52.
+            ELSE DO:
+                ASSIGN
+                    iR  = 104
+                    iG  = 142
+                    iB  = 62
+                    iSx = iX MOD 16.
+
+                /* dark double line every 16 px, light line in between */
+                IF iSx <= 1 THEN
+                    ASSIGN iR = iR - 18  iG = iG - 22  iB = iB - 12.
+                ELSE IF iSx = 8 THEN
+                    ASSIGN iR = iR + 10  iG = iG + 12  iB = iB + 6.
+
+                /* small diamonds, shifted on alternate 12-px bands */
+                ASSIGN
+                    iDy = iY MOD 12
+                    iCx = IF IDiv(iY, 12) MOD 2 = 0 THEN 4 ELSE 12.
+                IF ABSOLUTE(iSx - iCx) + ABSOLUTE(iDy - 6) = 2 THEN
+                    ASSIGN iR = iR - 14  iG = iG - 16  iB = iB - 9.
+            END.
+
+            iNoise = TexNoise(7).
+            ASSIGN
+                iR = iR + iNoise
+                iG = iG + iNoise
+                iB = iB + IDiv(iNoise, 2).
+
+            /* baseboard: light top edge, then dark */
+            IF iY = {&ART-SIZE} - 6 THEN
+                ASSIGN iR = 82  iG = 106  iB = 50.
+            ELSE IF iY > {&ART-SIZE} - 6 THEN
+                ASSIGN iR = 52  iG = 72  iB = 34.
+
+            iTex[TexIndex(iX, iY)] = Rgb(iR, iG, iB).
+        END.
+    END.
+
+    RUN AddDampStains.
+END PROCEDURE.
+
+/* Three oval stains, up to 22% darker (and a bit less blue) at the centre */
+PROCEDURE AddDampStains:
+    DEFINE VARIABLE iStain AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iCx    AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iCy    AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iRad   AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iX     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iY     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iI     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iC     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE dDist  AS DECIMAL NO-UNDO.
+    DEFINE VARIABLE dK     AS DECIMAL NO-UNDO.
+
+    DO iStain = 1 TO 3:
+        ASSIGN
+            iCx  = RANDOM(0, {&ART-SIZE} - 1)
+            iCy  = RANDOM(IDiv({&ART-SIZE}, 3), {&ART-SIZE} - 9)
+            iRad = RANDOM(5, 11).
+
+        /* the oval is 1/SQRT(0.6) taller than wide: at most 15 rows away */
+        DO iY = MAXIMUM(0, iCy - 15) TO MINIMUM({&ART-SIZE} - 1, iCy + 15):
+            DO iX = MAXIMUM(0, iCx - iRad) TO MINIMUM({&ART-SIZE} - 1, iCx + iRad):
+                dDist = SQRT((iX - iCx) * (iX - iCx) + (iY - iCy) * (iY - iCy) * 0.6).
+                IF dDist >= iRad THEN NEXT.
+
+                ASSIGN
+                    dK = 1.0 - 0.22 * (1.0 - dDist / iRad)
+                    iI = TexIndex(iX, iY)
+                    iC = iTex[iI].
+                iTex[iI] = Rgb(INTEGER(TRUNCATE(RedOf(iC)   * dK, 0)),
+                                INTEGER(TRUNCATE(GreenOf(iC) * dK, 0)),
+                                INTEGER(TRUNCATE(BlueOf(iC)  * dK * 0.9, 0))).
+            END.
+        END.
+    END.
+END PROCEDURE.
+
+/* Wallpaper with a dark framed doorway and a green EXIT sign */
+PROCEDURE PaintExit:
+    DEFINE VARIABLE iX AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iY AS INTEGER NO-UNDO.
+
+    RUN PaintWall(FALSE).
+
+    DO iY = 16 TO {&ART-SIZE} - 1:
+        DO iX = 14 TO 49:
+            iTex[TexIndex(iX, iY)] =
+                IF iX < 17 OR iX > 46 OR iY < 19
+                THEN Rgb(60, 84, 40)
+                ELSE Rgb(14 + RANDOM(0, 3), 26 + RANDOM(0, 3), 12).
+        END.
+    END.
+
+    RUN PaintExitSign.
+END PROCEDURE.
+
+/* "EXIT" in 7 px bold Arial, drawn with System.Drawing on an off-screen
+   bitmap and copied as two colours: lit sign and dark lettering. */
+PROCEDURE PaintExitSign:
+    DEFINE VARIABLE oBmp  AS System.Drawing.Bitmap       NO-UNDO.
+    DEFINE VARIABLE oGfx  AS System.Drawing.Graphics     NO-UNDO.
+    DEFINE VARIABLE oFont AS System.Drawing.Font         NO-UNDO.
+    DEFINE VARIABLE oFmt  AS System.Drawing.StringFormat NO-UNDO.
+    DEFINE VARIABLE iX    AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iY    AS INTEGER NO-UNDO.
+
+    ASSIGN
+        oBmp  = NEW System.Drawing.Bitmap({&ART-SIZE}, {&ART-SIZE})
+        oGfx  = System.Drawing.Graphics:FromImage(oBmp)
+        oFont = NEW System.Drawing.Font("Arial", 7.0, System.Drawing.FontStyle:Bold,
+                                        System.Drawing.GraphicsUnit:Pixel)
+        oFmt  = NEW System.Drawing.StringFormat().
+
+    ASSIGN
+        oFmt:Alignment         = System.Drawing.StringAlignment:Center
+        oFmt:LineAlignment     = System.Drawing.StringAlignment:Center
+        oGfx:TextRenderingHint = System.Drawing.Text.TextRenderingHint:SingleBitPerPixelGridFit.
+
+    oGfx:Clear(System.Drawing.Color:Black).
+    oGfx:FillRectangle(System.Drawing.Brushes:Lime, 16, 3, 32, 11).
+    oGfx:DrawString("EXIT", oFont, System.Drawing.Brushes:Black,
+                    NEW System.Drawing.RectangleF(16.0, 3.0, 32.0, 11.0), oFmt).
+
+    DO iY = 3 TO 13:
+        DO iX = 16 TO 47:
+            iTex[TexIndex(iX, iY)] =
+                IF oBmp:GetPixel(iX, iY):G > 128
+                THEN Rgb(120, 255, 90)
+                ELSE Rgb(10, 40, 8).
+        END.
+    END.
+
+    FINALLY:
+        IF VALID-OBJECT(oFmt)  THEN oFmt:Dispose().
+        IF VALID-OBJECT(oFont) THEN oFont:Dispose().
+        IF VALID-OBJECT(oGfx)  THEN oGfx:Dispose().
+        IF VALID-OBJECT(oBmp)  THEN oBmp:Dispose().
+    END FINALLY.
+END PROCEDURE.
+
+/* Damp carpet: per-pixel noise on top of random 4x4 blots */
+PROCEDURE PaintCarpet:
+    DEFINE VARIABLE iBlot  AS INTEGER NO-UNDO EXTENT 256.
+    DEFINE VARIABLE iI     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iX     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iY     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iNoise AS INTEGER NO-UNDO.
+
+    DO iI = 1 TO EXTENT(iBlot):
+        iBlot[iI] = TexNoise(8).
+    END.
+
+    DO iY = 0 TO {&ART-SIZE} - 1:
+        DO iX = 0 TO {&ART-SIZE} - 1:
+            iNoise = TexNoise(12) + iBlot[IDiv(iY, 4) * 16 + IDiv(iX, 4) + 1].
+            iTex[TexIndex(iX, iY)] = Rgb(62 + iNoise, 94 + iNoise, 42 + IDiv(iNoise, 2)).
+        END.
+    END.
+END PROCEDURE.
+
+/* Acoustic ceiling tile with a grid of holes; the light variant holds a
+   fluorescent panel with darker gaps between the tubes. */
+PROCEDURE PaintCeiling:
+    DEFINE INPUT  PARAMETER plLight AS LOGICAL NO-UNDO.
+
+    DEFINE VARIABLE iX     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iY     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iR     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iG     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iB     AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iBand  AS INTEGER NO-UNDO.
+    DEFINE VARIABLE iNoise AS INTEGER NO-UNDO.
+
+    DO iY = 0 TO {&ART-SIZE} - 1:
+        DO iX = 0 TO {&ART-SIZE} - 1:
+            ASSIGN iR = 168  iG = 182  iB = 132.
+
+            IF iX < 2 OR iY < 2 THEN
+                ASSIGN iR = 112  iG = 124  iB = 86.
+            ELSE IF plLight AND iX > 6 AND iX < {&ART-SIZE} - 6
+                            AND iY > 6 AND iY < {&ART-SIZE} - 6 THEN
+                ASSIGN
+                    iBand = IF iX MOD 12 < 2 THEN -18 ELSE 0
+                    iR    = 222 + iBand
+                    iG    = 255 + iBand
+                    iB    = 205 + iBand.
+            ELSE IF iX MOD 5 = 0 AND iY MOD 5 = 0 THEN
+                ASSIGN iR = iR - 30  iG = iG - 30  iB = iB - 24.
+
+            iNoise = TexNoise(4).
+            iTex[TexIndex(iX, iY)] = Rgb(iR + iNoise, iG + iNoise, iB + iNoise).
+        END.
+    END.
+END PROCEDURE.
+
+/* Sends iTex to the engine as comma-separated RGB integers, built one row
+   at a time so each CHARACTER stays short; the whole list goes in a LONGCHAR. */
+PROCEDURE SendTexture:
+    DEFINE INPUT PARAMETER piSlot AS INTEGER NO-UNDO.
+
+    DEFINE VARIABLE lcCsv AS LONGCHAR  NO-UNDO.
+    DEFINE VARIABLE cRow  AS CHARACTER NO-UNDO.
+    DEFINE VARIABLE iX    AS INTEGER   NO-UNDO.
+    DEFINE VARIABLE iY    AS INTEGER   NO-UNDO.
+
+    DO iY = 0 TO {&ART-SIZE} - 1:
+        cRow = "".
+        DO iX = 0 TO {&ART-SIZE} - 1:
+            cRow = cRow + (IF iX = 0 THEN "" ELSE ",") + STRING(iTex[TexIndex(iX, iY)]).
+        END.
+        lcCsv = lcCsv + (IF iY = 0 THEN "" ELSE ",") + cRow.
+    END.
+
+    oForm:LoadTexture(piSlot, lcCsv).
+END PROCEDURE.
+
+PROCEDURE LoadTextures:
+    RUN PaintWall(FALSE).
+    RUN SendTexture({&TEX-WALL}).
+
+    RUN PaintWall(TRUE).
+    RUN SendTexture({&TEX-PILLAR}).
+
+    RUN PaintExit.
+    RUN SendTexture({&TEX-EXIT}).
+
+    RUN PaintCarpet.
+    RUN SendTexture({&TEX-FLOOR}).
+
+    RUN PaintCeiling(FALSE).
+    RUN SendTexture({&TEX-CEILING}).
+
+    RUN PaintCeiling(TRUE).
+    RUN SendTexture({&TEX-LIGHT}).
+END PROCEDURE.
+
 /* ------------------------------ main ---------------------------- */
 DEFINE VARIABLE iSeed AS INTEGER NO-UNDO.
 DEFINE VARIABLE iJunk AS INTEGER NO-UNDO.
@@ -372,6 +850,7 @@ DO iSeed = 1 TO TIME MOD 997 + MTIME MOD 113:
 END.
 
 oForm = NEW ABLRooms.GameForm().
+RUN LoadArt.
 RUN NewLevel.
 
 oTimer = NEW System.Windows.Forms.Timer().
@@ -386,3 +865,4 @@ oTimer:Stop().
 DELETE OBJECT oTimer NO-ERROR.
 DELETE OBJECT oForm NO-ERROR.
 QUIT.
+

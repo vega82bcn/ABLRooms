@@ -59,6 +59,12 @@ namespace ABLRooms
 
         public void ClearSprites() { engine.ClearSprites(); }
         public void AddSprite(double x, double y, int kind, int frame) { engine.AddSprite(x, y, kind, frame); }
+        public void SetPaletteColor(string symbol, int red, int green, int blue, int noise, bool glow)
+        {
+            if (!string.IsNullOrEmpty(symbol)) engine.SetPaletteColor(symbol[0], red, green, blue, noise, glow);
+        }
+        public void LoadSprite(int kind, int frame, int width, int height, string pixels) { engine.LoadSprite(kind, frame, width, height, pixels); }
+        public void LoadTexture(int slot, string pixels) { engine.LoadTexture(slot, pixels); }
 
         public bool IsDown(int key) { return key >= 0 && key < 256 && down[key]; }
 
@@ -153,17 +159,21 @@ namespace ABLRooms
         public readonly int[] Pixels;
 
         private readonly Random rnd = new Random();
-        private readonly int[] texWall, texPillar, texExit, texFloor, texCeil, texLight;
+        // texture slots, filled from ABL with LoadTexture (black until then)
+        public const int TexWall = 0, TexPillar = 1, TexExit = 2, TexFloor = 3, TexCeil = 4, TexLight = 5;
+        private readonly int[][] textures = new int[6][];
         private int mw, mh;
         private char[] map = new char[0];
         private double flicker = 1.0, flickTarget = 1.0;
 
-        // sprites: transparent key and an emissive (fog-immune) colour
-        private const int CLEAR = 0x00FF00FF;
-        private const int GLOW = 0x009CFF6E;
+        // sprites: transparent texel and a flag bit for emissive (fog-immune) texels
+        private const int CLEAR = -1;
+        private const int EMIT = 0x01000000;
         private struct Sprite { public double X, Y; public int Kind, Frame; }
+        private struct Ink { public int R, G, B, Noise; public bool Glow; }
         private readonly List<Sprite> sprites = new List<Sprite>();
-        private readonly int[][] texEntity;
+        private readonly Dictionary<char, Ink> palette = new Dictionary<char, Ink>();
+        private readonly Dictionary<int, List<int[]>> spriteTex = new Dictionary<int, List<int[]>>();
         private readonly double[] zbuf;
 
         public void ClearSprites() { sprites.Clear(); }
@@ -173,17 +183,62 @@ namespace ABLRooms
             sprites.Add(s);
         }
 
+        public void SetPaletteColor(char symbol, int r, int g, int b, int noise, bool glow)
+        {
+            Ink ink; ink.R = r; ink.G = g; ink.B = b; ink.Noise = Math.Max(0, noise); ink.Glow = glow;
+            palette[symbol] = ink;
+        }
+
+        /// <summary>Pixel art from ABL: width*height palette symbols, row by row,
+        /// scaled to TS x TS. Symbols not in the palette become CLEAR.</summary>
+        private int[] Paint(string what, int w, int h, string px)
+        {
+            if (w < 1 || h < 1 || px == null || px.Length != w * h)
+                throw new ArgumentException(string.Format("{0}: expected {1} symbols, got {2}",
+                    what, w * h, px == null ? 0 : px.Length));
+            int[] t = new int[TS * TS];
+            for (int y = 0; y < TS; y++)
+                for (int x = 0; x < TS; x++)
+                {
+                    Ink ink;
+                    if (!palette.TryGetValue(px[(y * h / TS) * w + x * w / TS], out ink)) { t[y * TS + x] = CLEAR; continue; }
+                    int n = rnd.Next(-ink.Noise, ink.Noise + 1);
+                    int c = Rgb(ink.R + n, ink.G + n, ink.B + n);
+                    t[y * TS + x] = ink.Glow ? c | EMIT : c;
+                }
+            return t;
+        }
+
+        /// <summary>Texture painted in ABL: TS*TS comma-separated RGB integers
+        /// (0xRRGGBB), row by row.</summary>
+        public void LoadTexture(int slot, string csv)
+        {
+            if (slot < 0 || slot >= textures.Length)
+                throw new ArgumentOutOfRangeException("slot", slot, "Texture slot must be 0.." + (textures.Length - 1));
+            string[] cells = (csv ?? "").Split(',');
+            if (cells.Length != TS * TS)
+                throw new ArgumentException(string.Format("Texture {0}: expected {1} pixels, got {2}",
+                    slot, TS * TS, cells.Length));
+            int[] t = new int[TS * TS];
+            for (int i = 0; i < t.Length; i++) t[i] = int.Parse(cells[i]) & 0xFFFFFF;
+            textures[slot] = t;
+        }
+
+        public void LoadSprite(int kind, int frame, int w, int h, string px)
+        {
+            if (frame < 0) throw new ArgumentOutOfRangeException("frame", frame, "Sprite frame must be >= 0");
+            int[] t = Paint("Sprite " + kind + "/" + frame, w, h, px);
+            List<int[]> frames;
+            if (!spriteTex.TryGetValue(kind, out frames)) spriteTex[kind] = frames = new List<int[]>();
+            while (frames.Count <= frame) frames.Add(null);
+            frames[frame] = t;
+        }
+
         public Engine(int w, int h)
         {
             W = w; H = h;
             Pixels = new int[w * h];
-            texWall = MakeWall(false);
-            texPillar = MakeWall(true);
-            texExit = MakeExit();
-            texFloor = MakeCarpet();
-            texCeil = MakeCeiling(false);
-            texLight = MakeCeiling(true);
-            texEntity = new int[][] { MakeEntity(0), MakeEntity(1) };
+            for (int i = 0; i < textures.Length; i++) textures[i] = new int[TS * TS];
             zbuf = new double[w];
         }
 
@@ -249,13 +304,13 @@ namespace ABLRooms
                     int cx = (int)Math.Floor(fx), cy = (int)Math.Floor(fy);
                     int tx = (int)((fx - cx) * TS) & (TS - 1), ty = (int)((fy - cy) * TS) & (TS - 1);
                     int c; double f = fog;
-                    if (floor) c = texFloor[ty * TS + tx];
+                    if (floor) c = textures[TexFloor][ty * TS + tx];
                     else if (((cx & 3) == 1) && ((cy & 3) == 1))
                     {
-                        c = texLight[ty * TS + tx];
+                        c = textures[TexLight][ty * TS + tx];
                         f = Math.Max(f, 0.85 * flicker);
                     }
-                    else c = texCeil[ty * TS + tx];
+                    else c = textures[TexCeil][ty * TS + tx];
                     Pixels[row + x] = Shade(c, f);
                     fx += stepX; fy += stepY;
                 }
@@ -297,7 +352,7 @@ namespace ABLRooms
                 if (side == 1 && rdy > 0) tx = TS - tx - 1;
                 tx &= TS - 1;
 
-                int[] tex = hitc == 'P' ? texPillar : hitc == 'E' ? texExit : texWall;
+                int[] tex = textures[hitc == 'P' ? TexPillar : hitc == 'E' ? TexExit : TexWall];
                 double f = Fog(perp);
                 if (side == 1) f *= 0.82;
                 if (hitc == 'E') f = Math.Max(f, 0.75);
@@ -335,12 +390,15 @@ namespace ABLRooms
                 double tX = invDet * (dirY * rx - dirX * ry);
                 double tY = invDet * (-planeY * rx + planeX * ry);
                 if (tY <= 0.1) continue;
+                List<int[]> frames;
+                if (!spriteTex.TryGetValue(s.Kind, out frames) || frames.Count == 0) continue;
+                int[] tex = frames[((s.Frame % frames.Count) + frames.Count) % frames.Count];
+                if (tex == null) continue;
 
                 int screenX = (int)(W / 2 * (1 + tX / tY));
                 int size = (int)(H / tY);
                 if (size < 1) continue;
                 int left = screenX - size / 2, top = horizon - size / 2;
-                int[] tex = texEntity[(s.Frame & 1)];
                 double f = Fog(tY);
 
                 int x0 = Math.Max(left, 0), x1 = Math.Min(left + size, W);
@@ -353,41 +411,10 @@ namespace ABLRooms
                     {
                         int c = tex[((y - top) * TS / size) * TS + tx];
                         if (c == CLEAR) continue;
-                        Pixels[y * W + x] = c == GLOW ? GLOW : Shade(c, f);
+                        Pixels[y * W + x] = (c & EMIT) != 0 ? c & 0xFFFFFF : Shade(c, f);
                     }
                 }
             }
-        }
-
-        /// <summary>Tall dark humanoid with glowing eyes; frame 0/1 = walk cycle.</summary>
-        private int[] MakeEntity(int frame)
-        {
-            int[] t = new int[TS * TS];
-            for (int i = 0; i < t.Length; i++) t[i] = CLEAR;
-            Action<int, int, int, int> rect = delegate(int x0, int y0, int x1, int y1)
-            {
-                for (int y = y0; y <= y1; y++)
-                    for (int x = x0; x <= x1; x++)
-                    {
-                        int n = rnd.Next(0, 6);
-                        t[y * TS + x] = Rgb(10 + n, 16 + n, 9 + n);
-                    }
-            };
-            // head
-            for (int y = 2; y <= 15; y++)
-                for (int x = 25; x <= 38; x++)
-                    if ((x - 31.5) * (x - 31.5) + (y - 8.5) * (y - 8.5) <= 42) { int n = rnd.Next(0, 6); t[y * TS + x] = Rgb(10 + n, 16 + n, 9 + n); }
-            rect(29, 15, 34, 17);          // neck
-            rect(24, 18, 39, 42);          // torso
-            int sw = frame == 0 ? 0 : 2;   // arm swing
-            rect(20, 19 + sw, 23, 44 + sw);
-            rect(40, 19 - sw, 43, 44 - sw);
-            if (frame == 0) { rect(25, 43, 30, 63); rect(33, 43, 38, 63); }
-            else { rect(23, 43, 28, 62); rect(35, 43, 40, 63); }
-            // eyes
-            t[9 * TS + 28] = GLOW; t[9 * TS + 29] = GLOW; t[10 * TS + 28] = GLOW; t[10 * TS + 29] = GLOW;
-            t[9 * TS + 34] = GLOW; t[9 * TS + 35] = GLOW; t[10 * TS + 34] = GLOW; t[10 * TS + 35] = GLOW;
-            return t;
         }
 
         private void DrawMap(double px, double py, double dirX, double dirY)
@@ -422,111 +449,13 @@ namespace ABLRooms
             }
         }
 
-        // ---------- procedural textures ----------
+        // ---------- colour helper ----------
         private static int Rgb(int r, int g, int b)
         {
             r = r < 0 ? 0 : r > 255 ? 255 : r;
             g = g < 0 ? 0 : g > 255 ? 255 : g;
             b = b < 0 ? 0 : b > 255 ? 255 : b;
             return (r << 16) | (g << 8) | b;
-        }
-
-        private int[] MakeWall(bool pillar)
-        {
-            int[] t = new int[TS * TS];
-            for (int y = 0; y < TS; y++)
-                for (int x = 0; x < TS; x++)
-                {
-                    int r = 104, g = 142, b = 62;
-                    if (pillar) { r = 88; g = 122; b = 52; }
-                    else
-                    {
-                        int sx = x % 16;
-                        if (sx == 0 || sx == 1) { r -= 18; g -= 22; b -= 12; }
-                        else if (sx == 8) { r += 10; g += 12; b += 6; }
-                        int dy = y % 12, cx = (y / 12) % 2 == 0 ? 4 : 12;
-                        if (Math.Abs(sx - cx) + Math.Abs(dy - 6) == 2) { r -= 14; g -= 16; b -= 9; }
-                    }
-                    int n = rnd.Next(-7, 8);
-                    r += n; g += n; b += n / 2;
-                    if (y >= TS - 6) { r = 52; g = 72; b = 34; if (y == TS - 6) { r = 82; g = 106; b = 50; } }
-                    t[y * TS + x] = Rgb(r, g, b);
-                }
-            // damp stains
-            for (int s = 0; s < 3; s++)
-            {
-                int cx = rnd.Next(TS), cy = rnd.Next(TS / 3, TS - 8), rad = rnd.Next(5, 12);
-                for (int y = 0; y < TS; y++)
-                    for (int x = 0; x < TS; x++)
-                    {
-                        double d = Math.Sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy) * 0.6);
-                        if (d >= rad) continue;
-                        double k = 1.0 - 0.22 * (1.0 - d / rad);
-                        int c = t[y * TS + x];
-                        t[y * TS + x] = Rgb((int)(((c >> 16) & 255) * k), (int)(((c >> 8) & 255) * k), (int)((c & 255) * k * 0.9));
-                    }
-            }
-            return t;
-        }
-
-        private int[] MakeExit()
-        {
-            int[] t = MakeWall(false);
-            for (int y = 16; y < TS; y++)
-                for (int x = 14; x < 50; x++)
-                {
-                    bool frameEdge = x < 17 || x > 46 || y < 19;
-                    t[y * TS + x] = frameEdge ? Rgb(60, 84, 40) : Rgb(14 + rnd.Next(4), 26 + rnd.Next(4), 12);
-                }
-            using (var bmp = new Bitmap(TS, TS))
-            using (var g = Graphics.FromImage(bmp))
-            using (var font = new Font("Arial", 7f, FontStyle.Bold, GraphicsUnit.Pixel))
-            {
-                g.Clear(Color.Black);
-                g.FillRectangle(Brushes.Lime, 16, 3, 32, 11);
-                g.TextRenderingHint = TextRenderingHint.SingleBitPerPixelGridFit;
-                using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                    g.DrawString("EXIT", font, Brushes.Black, new RectangleF(16, 3, 32, 11), sf);
-                for (int y = 3; y < 14; y++)
-                    for (int x = 16; x < 48; x++)
-                        t[y * TS + x] = bmp.GetPixel(x, y).G > 128 ? Rgb(120, 255, 90) : Rgb(10, 40, 8);
-            }
-            return t;
-        }
-
-        private int[] MakeCarpet()
-        {
-            int[] t = new int[TS * TS];
-            int[] blot = new int[16 * 16];
-            for (int i = 0; i < blot.Length; i++) blot[i] = rnd.Next(-8, 9);
-            for (int y = 0; y < TS; y++)
-                for (int x = 0; x < TS; x++)
-                {
-                    int n = rnd.Next(-12, 13) + blot[(y / 4) * 16 + x / 4];
-                    t[y * TS + x] = Rgb(62 + n, 94 + n, 42 + n / 2);
-                }
-            return t;
-        }
-
-        private int[] MakeCeiling(bool light)
-        {
-            int[] t = new int[TS * TS];
-            for (int y = 0; y < TS; y++)
-                for (int x = 0; x < TS; x++)
-                {
-                    bool edge = x < 2 || y < 2;
-                    int r = 168, g = 182, b = 132;
-                    if (edge) { r = 112; g = 124; b = 86; }
-                    else if (light && x > 6 && x < TS - 6 && y > 6 && y < TS - 6)
-                    {
-                        int band = (x % 12 < 2) ? -18 : 0;
-                        r = 222 + band; g = 255 + band; b = 205 + band;
-                    }
-                    else if (x % 5 == 0 && y % 5 == 0) { r -= 30; g -= 30; b -= 24; }
-                    int n = rnd.Next(-4, 5);
-                    t[y * TS + x] = Rgb(r + n, g + n, b + n);
-                }
-            return t;
         }
     }
 }
